@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "User profile information and stats",
+      "type": "object",
+      "properties": {
+        "display_name": { "type": "string" },
+        "avatar_url": { "type": "string" },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "email": { "type": "string" },
+        "total_xp": { "type": "number" },
+        "weekly_xp": { "type": "number" },
+        "study_coins": { "type": "number" },
+        "streak": { "type": "number" }
+      }
+    },
+    "Paper": {
+      "title": "Study Paper",
+      "description": "Generated study questions",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "content": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "Friend": {
+      "title": "Friendship",
+      "description": "Friend relational link",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "friend_id": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "rejected", "cancelled"] },
+        "created_at": { "type": "string" }
+      }
+    },
+    "Forum": {
+      "title": "Forum category",
+      "description": "Discussion bucket",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" }
+      }
+    },
+    "Post": {
+      "title": "Forum Post",
+      "properties": {
+        "user_id": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "is_hint_only": { "type": "boolean" },
+        "created_at": { "type": "string" }
+      }
+    },
+    "Message": {
+      "title": "Chat Message",
+      "properties": {
+        "from_user": { "type": "string" },
+        "to_user": { "type": "string" },
+        "content_encoded": { "type": "string" },
+        "created_at": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "User", "description": "Users" },
+    "/papers/{paperId}": { "schema": "Paper", "description": "Papers" },
+    "/friends/{friendId}": { "schema": "Friend", "description": "Friends" },
+    "/forums/{forumId}": { "schema": "Forum", "description": "Forums" },
+    "/forums/{forumId}/posts/{postId}": { "schema": "Post", "description": "Forum posts" },
+    "/conversations/{convId}/messages/{msgId}": { "schema": "Message", "description": "DMs" },
+    "/online_users/{uid}": { "schema": "object", "description": "Online statuses" },
+    "/timetable/{id}": { "schema": "object", "description": "Schedules" },
+    "/goals/{id}": { "schema": "object", "description": "Study goals" },
+    "/performance/{id}": { "schema": "object", "description": "XP and history" },
+    "/flashcards/{id}": { "schema": "object", "description": "Spaced repetition cards" },
+    "/topics/{id}": { "schema": "object", "description": "Available course topics" },
+    "/topic_progress/{id}": { "schema": "object", "description": "Learning path states" },
+    "/system_logs/{id}": { "schema": "object", "description": "Admin system logs" },
+    "/activity_feed/{id}": { "schema": "object", "description": "Recent events" }
+  }
+}

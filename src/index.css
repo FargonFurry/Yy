@@ -1,0 +1,61 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap');
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Playfair Display", ui-serif, system-ui, serif;
+  --font-dyslexic: "OpenDyslexic", "Inter", sans-serif;
+}
+
+:root {
+  --bg-primary: #0A0A0C;
+  --bg-secondary: #0F0F12;
+  --bg-card: #111116;
+  --bg-accent: #1D1D23;
+  --text-primary: #E0E0E6;
+  --text-secondary: #6B7280;
+  --accent: #3b82f6;
+  --border: #26262B;
+}
+
+.font-dyslexic {
+  font-family: var(--font-dyslexic) !important;
+  letter-spacing: 0.05em;
+  word-spacing: 0.1em;
+}
+
+[data-theme='high-contrast'] {
+  --bg-primary: #000000;
+  --bg-secondary: #000000;
+  --bg-card: #000000;
+  --bg-accent: #111111;
+  --text-primary: #ffffff;
+  --text-secondary: #ffffff;
+  --accent: #ffff00;
+  --border: #ffffff;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-primary);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 10px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}

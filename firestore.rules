@@ -1,0 +1,182 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. GLOBAL CATCH-ALL DENY
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- PRIMITIVES & HELPERS ---
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(uid) { return isSignedIn() && request.auth.uid == uid; }
+    function isAdmin() { 
+      return isSignedIn() && (
+        request.auth.token.email == 'emofahagencies5@gmail.com' ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // ID Validation (Pillar 3)
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+
+    // --- VALIDATION BLUEPRINTS (Pillar 2) ---
+    
+    function isValidUser(data) {
+      return data.email is string && data.email.size() <= 100
+             && (data.display_name == null || (data.display_name is string && data.display_name.size() <= 100));
+    }
+
+    function isValidFriend(data) {
+      return isValidId(data.user_id) && isValidId(data.friend_id)
+          && data.status in ['pending', 'accepted', 'rejected', 'cancelled']
+          && data.user_id == request.auth.uid; // Identity Integrity
+    }
+
+    function isValidPost(data) {
+      return isValidId(data.user_id) && data.user_id == request.auth.uid
+          && data.title is string && data.title.size() <= 200
+          && data.content is string && data.content.size() <= 50000;
+    }
+
+    function isValidMessage(data) {
+      return data.from_user == request.auth.uid
+          && isValidId(data.to_user)
+          && data.content_encoded is string;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Users
+    match /users/{userId} {
+      allow get: if isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming())
+                       && (incoming().role == existing().role || !('role' in existing())); // Role immutable
+      allow update: if isAdmin();
+    }
+
+    // Notifications
+    match /notifications/{notifId} {
+      allow list: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn(); 
+      allow update: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow delete: if isSignedIn() && resource.data.user_id == request.auth.uid;
+    }
+
+    // Friends (Pillar 1: Relational Sync)
+    match /friends/{friendId} {
+      // Secure List Query (Pillar 8)
+      allow list: if isSignedIn() && (resource.data.user_id == request.auth.uid || resource.data.friend_id == request.auth.uid);
+      allow get: if isSignedIn() && (existing().user_id == request.auth.uid || existing().friend_id == request.auth.uid);
+      
+      allow create: if isSignedIn() && isValidFriend(incoming());
+      
+      // Tiered Identity Logic (Pillar 4)
+      allow update: if isSignedIn() && (
+        // Case 1: Sender cancels or Receiver rejects
+        ( (existing().user_id == request.auth.uid || existing().friend_id == request.auth.uid) 
+           && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+           && (incoming().status == 'cancelled' || incoming().status == 'rejected' || incoming().status == 'accepted')
+        )
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Conversations (Pillar 1)
+    match /conversations/{convId} {
+      function isParticipant(id) {
+         return isSignedIn() && id.split('_').hasAny([request.auth.uid]);
+      }
+
+      allow read: if isParticipant(convId);
+      
+      match /messages/{msgId} {
+        allow list, get: if isParticipant(convId);
+        allow create: if isParticipant(convId) && isValidMessage(incoming());
+      }
+    }
+
+    // Forums
+    match /forums/{forumId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+
+      match /posts/{postId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && isValidPost(incoming());
+        allow update: if isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid && isValidPost(incoming()));
+        allow delete: if isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid);
+
+        match /replies/{replyId} {
+           allow read: if isSignedIn();
+           allow create: if isSignedIn() && incoming().user_id == request.auth.uid && incoming().content is string && incoming().content.size() <= 10000;
+           allow update, delete: if isAdmin() || (isSignedIn() && existing().user_id == request.auth.uid);
+        }
+
+        match /likes/{userId} {
+           allow read: if isSignedIn();
+           allow create, delete: if isSignedIn() && request.auth.uid == userId;
+        }
+      }
+    }
+
+    // Study Content (Owned by User)
+    match /papers/{paperId} {
+      allow list, get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn() && incoming().user_id == request.auth.uid;
+    }
+
+    match /performance/{id} {
+      allow list, get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn() && (incoming().user_id == request.auth.uid || isAdmin());
+    }
+
+    match /flashcards/{id} {
+      allow list, get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create: if isSignedIn() && incoming().user_id == request.auth.uid;
+      allow update: if isSignedIn() && existing().user_id == request.auth.uid;
+      allow delete: if isSignedIn() && existing().user_id == request.auth.uid;
+    }
+
+    match /goals/{id} {
+      allow list, get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create, update, delete: if isSignedIn() && (resource == null || existing().user_id == request.auth.uid) && incoming().user_id == request.auth.uid;
+    }
+
+    match /timetable/{id} {
+      allow list, get: if isSignedIn() && resource.data.user_id == request.auth.uid;
+      allow create, update: if isSignedIn() && incoming().user_id == request.auth.uid;
+    }
+
+    match /topic_progress/{id} {
+       allow read: if isSignedIn() && (resource == null || resource.data.user_id == request.auth.uid);
+       allow write: if isSignedIn() && (incoming().user_id == request.auth.uid || request.auth.uid == existing().user_id);
+    }
+
+    match /topics/{id} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn(); 
+    }
+
+    match /online_users/{uid} {
+      allow read: if isSignedIn();
+      allow write: if isOwner(uid);
+    }
+
+    match /activity_feed/{id} {
+      allow list, get: if isSignedIn();
+      allow create: if isSignedIn() && (incoming().user_id == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+
+    match /system_logs/{id} {
+      allow read: if isAdmin();
+      allow create: if isSignedIn(); // Allow apps to report errors
+    }
+  }
+}
